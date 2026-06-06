@@ -8,6 +8,7 @@
  */
 
 import { PDFProcessor } from "./pdfProcessor";
+import { getItemByKeyAnyLibrary } from "./itemResolver";
 import { MCPSettingsService } from "./mcpSettingsService";
 import {
   IntelligentContentProcessor,
@@ -66,10 +67,7 @@ export class UnifiedContentExtractor {
     contentControl?: ContentControl,
   ): Promise<ContentResult> {
     try {
-      const item = Zotero.Items.getByLibraryAndKey(
-        Zotero.Libraries.userLibraryID,
-        itemKey,
-      );
+      const item = getItemByKeyAnyLibrary(itemKey);
       if (!item) {
         throw new Error(`Item with key ${itemKey} not found`);
       }
@@ -197,10 +195,7 @@ export class UnifiedContentExtractor {
     contentControl?: ContentControl,
   ): Promise<any> {
     try {
-      const attachment = Zotero.Items.getByLibraryAndKey(
-        Zotero.Libraries.userLibraryID,
-        attachmentKey,
-      );
+      const attachment = getItemByKeyAnyLibrary(attachmentKey);
       if (!attachment?.isAttachment()) {
         throw new Error(`Attachment with key ${attachmentKey} not found`);
       }

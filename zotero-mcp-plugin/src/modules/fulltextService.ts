@@ -3,6 +3,8 @@
  * Handles extraction and retrieval of full-text content from various sources
  */
 
+import { getItemByKeyAnyLibrary } from "./itemResolver";
+
 declare let Zotero: any;
 declare let ztoolkit: ZToolkit;
 
@@ -14,10 +16,7 @@ export class FulltextService {
    */
   async getItemFulltext(itemKey: string): Promise<any> {
     try {
-      const item = Zotero.Items.getByLibraryAndKey(
-        Zotero.Libraries.userLibraryID,
-        itemKey,
-      );
+      const item = getItemByKeyAnyLibrary(itemKey);
       if (!item) {
         throw new Error(`Item with key ${itemKey} not found`);
       }
@@ -348,12 +347,7 @@ export class FulltextService {
       let itemsToSearch;
       if (itemKeys && Array.isArray(itemKeys)) {
         itemsToSearch = itemKeys
-          .map((key) =>
-            Zotero.Items.getByLibraryAndKey(
-              Zotero.Libraries.userLibraryID,
-              key,
-            ),
-          )
+          .map((key) => getItemByKeyAnyLibrary(key))
           .filter((item) => item);
       } else {
         // Search all items (limit for performance)
