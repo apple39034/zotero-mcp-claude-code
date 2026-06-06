@@ -2013,6 +2013,19 @@ export class StreamableMCPServer {
                 description:
                   "Parent item key to attach to (omit for standalone attachment)",
               },
+              groupID: {
+                type: "number",
+                description:
+                  "Target a group library by its group ID (e.g. 6253280). " +
+                  "Required when parentItemKey lives in a group library, not " +
+                  "'My Library'. Omit for the personal library.",
+              },
+              libraryID: {
+                type: "number",
+                description:
+                  "Target library by internal Zotero library ID (advanced). " +
+                  "Takes precedence over groupID; omit both for the personal library.",
+              },
               title: {
                 type: "string",
                 description:

@@ -1485,6 +1485,8 @@ export async function handleImportAttachmentURL(args: {
 export async function handleImportAttachmentFile(args: {
   filePath: string;
   parentItemKey?: string;
+  libraryID?: number;
+  groupID?: number | string;
   title?: string;
   contentType?: string;
   dryRun?: boolean;
@@ -1496,7 +1498,19 @@ export async function handleImportAttachmentFile(args: {
     throw new Error("filePath is required");
   }
 
-  const libraryID = Zotero.Libraries.userLibraryID;
+  // Target library: explicit libraryID wins; else convert a groupID; else the
+  // personal ("My Library"). Group items live in their own library, so without
+  // this the parent-item lookup below can't find them.
+  let libraryID = Zotero.Libraries.userLibraryID;
+  if (typeof args.libraryID === "number" && !Number.isNaN(args.libraryID)) {
+    libraryID = args.libraryID;
+  } else if (args.groupID !== undefined && args.groupID !== "") {
+    const gLib = Zotero.Groups.getLibraryIDFromGroupID(Number(args.groupID));
+    if (!gLib) {
+      throw new Error(`Group ${args.groupID} not found or not loaded`);
+    }
+    libraryID = gLib;
+  }
 
   // Resolve and validate the local file before doing anything else.
   const file = Zotero.File.pathToFile(args.filePath);
@@ -1510,7 +1524,11 @@ export async function handleImportAttachmentFile(args: {
   let parentItemID: number | undefined;
   let parentItem: any;
   if (args.parentItemKey) {
-    parentItem = resolveItem(args.parentItemKey);
+    assertValidItemKey(args.parentItemKey);
+    parentItem = Zotero.Items.getByLibraryAndKey(libraryID, args.parentItemKey);
+    if (!parentItem) {
+      throw new ItemNotFoundError(args.parentItemKey);
+    }
     parentItemID = parentItem.id;
   }
 
