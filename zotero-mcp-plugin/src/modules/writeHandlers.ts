@@ -1473,6 +1473,146 @@ export async function handleImportAttachmentURL(args: {
   };
 }
 
+/**
+ * Import a **local file** as an attachment to an existing (or standalone) item.
+ *
+ * Mirrors {@link handleImportAttachmentURL} but takes a filesystem path and
+ * uses `Zotero.Attachments.importFromFile`, bypassing the URL/SSRF path
+ * entirely. This is what lets an external downloader (e.g. scansci-pdf, which
+ * can reach paywalled PDFs via Sci-Hub / WebVPN / Tor) hand a freshly-saved
+ * PDF to a bibtex-imported item that has a DOI but no full text.
+ */
+export async function handleImportAttachmentFile(args: {
+  filePath: string;
+  parentItemKey?: string;
+  title?: string;
+  contentType?: string;
+  dryRun?: boolean;
+  ifExists?: IfExistsPolicy;
+}): Promise<MutationResult> {
+  assertScope("import");
+
+  if (!args.filePath) {
+    throw new Error("filePath is required");
+  }
+
+  const libraryID = Zotero.Libraries.userLibraryID;
+
+  // Resolve and validate the local file before doing anything else.
+  const file = Zotero.File.pathToFile(args.filePath);
+  if (!file || !file.exists() || !file.isFile()) {
+    throw new Error(`File not found or not a regular file: ${args.filePath}`);
+  }
+
+  const ifExists: IfExistsPolicy = args.ifExists ?? "add";
+  const dryRun = !!args.dryRun;
+
+  let parentItemID: number | undefined;
+  let parentItem: any;
+  if (args.parentItemKey) {
+    parentItem = resolveItem(args.parentItemKey);
+    parentItemID = parentItem.id;
+  }
+
+  const resolvedContentType =
+    args.contentType ?? inferContentTypeFromURL(args.filePath);
+
+  // Dedup check — only meaningful with a parent and a known content type.
+  const existing =
+    ifExists !== "add" && parentItem && resolvedContentType
+      ? findSameTypeAttachments(parentItem, resolvedContentType)
+      : [];
+  const decision = decideImportAction(existing, ifExists);
+
+  if (dryRun) {
+    return {
+      success: true,
+      action: "import_attachment_file",
+      itemKey: existing[0]?.key ?? "",
+      details: {
+        dryRun: true,
+        decision,
+        filePath: args.filePath,
+        parentItemKey: args.parentItemKey || null,
+        title: args.title || null,
+        contentType: resolvedContentType || null,
+        ifExists,
+        existingAttachments: existing,
+      },
+      timestamp: new Date().toISOString(),
+    };
+  }
+
+  if (decision === "skip") {
+    return {
+      success: true,
+      action: "import_attachment_file",
+      itemKey: existing[0].key,
+      details: {
+        skipped: true,
+        decision: "skip",
+        filePath: args.filePath,
+        parentItemKey: args.parentItemKey || null,
+        title: args.title || null,
+        contentType: resolvedContentType || null,
+        ifExists,
+        existingAttachments: existing,
+      },
+      timestamp: new Date().toISOString(),
+    };
+  }
+
+  // Replace path: trash existing same-type attachments first (needs delete scope).
+  const trashedKeys: string[] = [];
+  if (decision === "replace") {
+    assertScope("delete");
+    for (const info of existing) {
+      const att = Zotero.Items.getByLibraryAndKey(libraryID, info.key);
+      if (!att) continue;
+      att.deleted = true;
+      await att.saveTx();
+      trashedKeys.push(info.key);
+    }
+  }
+
+  const importOptions: any = { file, libraryID };
+  if (parentItemID !== undefined) {
+    importOptions.parentItemID = parentItemID;
+  }
+  if (resolvedContentType) {
+    importOptions.contentType = resolvedContentType;
+  }
+
+  const attachment = await Zotero.Attachments.importFromFile(importOptions);
+
+  // importFromFile derives the title from the filename; override if requested.
+  if (args.title) {
+    attachment.setField("title", args.title);
+    await attachment.saveTx();
+  }
+
+  ztoolkit.log(
+    `[WriteHandlers] Imported attachment from file: ${args.filePath} (key: ${attachment.key}, contentType: ${resolvedContentType ?? "auto"})`,
+  );
+
+  return {
+    success: true,
+    action: "import_attachment_file",
+    itemKey: attachment.key,
+    details: {
+      attachmentKey: attachment.key,
+      filePath: args.filePath,
+      parentItemKey: args.parentItemKey || null,
+      title: args.title || null,
+      contentType: resolvedContentType || null,
+      decision,
+      ifExists,
+      trashedAttachmentKeys: trashedKeys.length > 0 ? trashedKeys : null,
+    },
+    timestamp: new Date().toISOString(),
+  };
+}
+
 // --- Tier 3: Additional Write Handlers ---
 
 export async function handleRestoreFromTrash(args: {

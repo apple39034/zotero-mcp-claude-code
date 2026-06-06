@@ -34,6 +34,7 @@ import {
   handleAddRelatedItem,
   handleRemoveRelatedItem,
   handleImportAttachmentURL,
+  handleImportAttachmentFile,
   handleRestoreFromTrash,
   handleMoveCollection,
   handleBatchRemoveFromCollection,
@@ -1992,6 +1993,56 @@ export class StreamableMCPServer {
             required: ["url"],
           },
         },
+        {
+          name: "import_attachment_file",
+          description:
+            "Import a LOCAL file as an attachment to a parent item (or standalone). " +
+            "Use this to attach an already-downloaded PDF/EPUB from disk — e.g. a " +
+            "paywalled paper fetched by an external downloader — to a bibtex-imported " +
+            "item that has a DOI but no full text. Bypasses the URL/SSRF path. " +
+            "Supports dryRun + ifExists for dedup-aware workflows, same as import_attachment_url.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              filePath: {
+                type: "string",
+                description: "Absolute path to the local file to import",
+              },
+              parentItemKey: {
+                type: "string",
+                description:
+                  "Parent item key to attach to (omit for standalone attachment)",
+              },
+              title: {
+                type: "string",
+                description:
+                  "Title for the attachment (optional; defaults to the file name)",
+              },
+              contentType: {
+                type: "string",
+                description:
+                  "MIME type override (e.g. 'application/pdf'). Inferred from the " +
+                  "file extension when omitted.",
+              },
+              dryRun: {
+                type: "boolean",
+                description:
+                  "If true, no writes happen — return the would-be decision and any " +
+                  "existing same-type attachments on the parent.",
+              },
+              ifExists: {
+                type: "string",
+                enum: ["add", "skip", "replace"],
+                description:
+                  "What to do when the parent already has a same-content-type " +
+                  "attachment. 'add' (default) imports anyway. 'skip' returns the " +
+                  "existing one. 'replace' trashes existing same-type attachments " +
+                  "then imports (requires delete scope).",
+              },
+            },
+            required: ["filePath"],
+          },
+        },
         // Tier 3: Trash, collection, and batch write tools
         {
           name: "restore_from_trash",
@@ -2118,6 +2169,7 @@ export class StreamableMCPServer {
       batch_remove_from_collection: ["bulk", "collections"],
       batch_trash: ["bulk", "delete"],
       import_attachment_url: ["import"],
+      import_attachment_file: ["import"],
     };
 
     for (const wt of writeTools) {
@@ -2353,6 +2405,10 @@ export class StreamableMCPServer {
 
         case "import_attachment_url":
           result = await handleImportAttachmentURL(args);
+          break;
+
+        case "import_attachment_file":
+          result = await handleImportAttachmentFile(args);
           break;
 
         // Tier 3: Read tools
