@@ -6,6 +6,7 @@
  */
 
 import { PDFProcessor } from "./pdfProcessor";
+import { getItemByKeyAnyLibrary } from "./itemResolver";
 import { TextFormatter } from "./textFormatter";
 
 declare const Zotero: any;
@@ -17,10 +18,7 @@ export class PDFService {
    * @returns The Zotero item object for the PDF attachment, or null if not found.
    */
   private async findPDFAttachment(itemKey: string): Promise<any | null> {
-    const item = Zotero.Items.getByLibraryAndKey(
-      Zotero.Libraries.userLibraryID,
-      itemKey,
-    );
+    const item = getItemByKeyAnyLibrary(itemKey);
     if (!item) {
       return null;
     }

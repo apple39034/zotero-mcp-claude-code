@@ -3,6 +3,7 @@
  */
 
 import { formatItem, formatItems } from "./itemFormatter";
+import { getItemByKeyAnyLibrary } from "./itemResolver";
 import {
   formatCollectionList,
   formatCollectionDetails,
@@ -57,10 +58,7 @@ export async function handleGetItem(
   }
 
   try {
-    const item = Zotero.Items.getByLibraryAndKey(
-      Zotero.Libraries.userLibraryID,
-      itemKey,
-    );
+    const item = getItemByKeyAnyLibrary(itemKey);
 
     if (!item) {
       return {
@@ -905,10 +903,7 @@ export async function handleGetItemAbstract(
   ztoolkit.log(`[MCP ApiHandlers] Getting abstract for item ${itemKey}`);
 
   try {
-    const item = Zotero.Items.getByLibraryAndKey(
-      Zotero.Libraries.userLibraryID,
-      itemKey,
-    );
+    const item = getItemByKeyAnyLibrary(itemKey);
 
     if (!item) {
       return {
